@@ -1,4 +1,4 @@
-package com.precious.app.processing
+package com.oxylink.app.processing
 
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,11 +20,11 @@ class SignalProcessorTest {
         repeat(360) { // 12 seconds of data
             val tSec = ts / 1000.0
             val signal = 128 + 20 * sin(2 * PI * freqHz * tSec) + Random.nextDouble(-2.0, 2.0)
-            processor.feedSample(signal, ts)
+            processor.consumeValues(signal, ts)
             ts += dtMs
         }
 
-        val result = processor.feedSample(128.0, ts)
+        val result = processor.consumeValues(128.0, ts)
         assertTrue("Result should not be null", result != null)
         val (bpm, confidence) = result!!
         assertTrue("BPM near target", bpm in (67f..77f))

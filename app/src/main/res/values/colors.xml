@@ -4,4 +4,6 @@
     <color name="md_theme_background">#0A0F1D</color>
     <color name="md_theme_surface">#121A2B</color>
     <color name="md_theme_on_surface">#E3E7F1</color>
+    <color name="splash_background">#08101E</color>
+    <color name="splash_icon_background">#122446</color>
 </resources>

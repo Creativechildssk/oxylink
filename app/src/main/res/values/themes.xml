@@ -1,12 +1,16 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <style name="Theme.Precious" parent="Theme.Material3.Dark.NoActionBar">
+    <style name="Theme.Oxylink" parent="Theme.Material3.Dark.NoActionBar">
         <item name="android:statusBarColor">?attr/colorPrimary</item>
         <item name="android:navigationBarColor">?attr/colorSurface</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@android:drawable/ic_menu_camera</item>
-        <item name="android:windowSplashScreenBackground">@color/md_theme_background</item>
-        <item name="android:windowSplashScreenIconBackgroundColor">@color/md_theme_primary</item>
         <item name="colorPrimary">@color/md_theme_primary</item>
         <item name="colorOnPrimary">@color/md_theme_on_primary</item>
         <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Oxylink.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.Oxylink</item>
     </style>
 </resources>

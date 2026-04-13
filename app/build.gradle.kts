@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.precious.app"
+    namespace = "com.oxylink.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.precious.app"
+        applicationId = "com.oxylink.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
@@ -61,6 +61,7 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     implementation("androidx.activity:activity-compose:$activityComposeVersion")
+    implementation("androidx.core:core-splashscreen:1.0.1")
 
     implementation("androidx.camera:camera-core:$cameraVersion")
     implementation("androidx.camera:camera-camera2:$cameraVersion")

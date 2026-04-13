@@ -1,4 +1,4 @@
-package com.precious.app.processing
+package com.oxylink.app.processing
 
 import kotlin.math.max
 import kotlin.math.sqrt
@@ -11,7 +11,6 @@ class SpO2Estimator {
     fun consume(rgb: RgbMean, timestampMs: Long): Pair<Float, Float>? {
         window += rgb
         while (window.size > 1200) window.removeFirst()
-        // No per-sample timestamp stored; assume 30fps ~ 33ms spacing
         val approximateDuration = window.size * 33L
         if (approximateDuration < 5000) return null
 
@@ -26,7 +25,6 @@ class SpO2Estimator {
         val ratio = (redAc / redMean) / (blueAc / blueMean)
         val spo2 = (110.0 - 25.0 * ratio).coerceIn(80.0, 100.0)
 
-        // Confidence: based on number of samples and signal stability
         val stability = (1.0 - (redAc / redMean)).coerceIn(0.0, 1.0)
         val countFactor = (window.size / 200.0).coerceIn(0.0, 1.0)
         val confidence = (0.5 * stability + 0.5 * countFactor).toFloat()

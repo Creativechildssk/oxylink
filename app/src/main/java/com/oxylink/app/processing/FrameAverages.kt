@@ -1,4 +1,4 @@
-package com.precious.app.processing
+package com.oxylink.app.processing
 
 import android.graphics.ImageFormat
 import androidx.camera.core.ImageProxy

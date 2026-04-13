@@ -19,5 +19,5 @@ plugins {
     id("org.jetbrains.kotlin.android") version "1.9.25" apply false
 }
 
-rootProject.name = "precious"
+rootProject.name = "oxylink"
 include(":app")

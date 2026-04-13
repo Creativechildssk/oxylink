@@ -1,4 +1,4 @@
-// Root Gradle config for Precious Android app
+// Root Gradle config for Oxylink Android app
 plugins {
     // Versions declared in settings.gradle.kts pluginManagement
     id("com.android.application") apply false

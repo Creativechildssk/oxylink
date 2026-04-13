@@ -1,7 +1,6 @@
-package com.precious.app.processing
+package com.oxylink.app.processing
 
 import androidx.camera.core.ImageProxy
-import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -11,7 +10,7 @@ import kotlin.math.sqrt
  * Signal pipeline for camera-based PPG:
  * - Extracts average red channel per frame (downsampled)
  * - Applies single-pole low-pass + high-pass (to remove drift)
-+ * - Detects peaks with adaptive threshold
+ * - Detects peaks with adaptive threshold
  * - Computes BPM over sliding window with a confidence metric
  */
 class SignalProcessor {
@@ -57,9 +56,7 @@ class SignalProcessor {
     }
 
     private fun bandpass(x: Double): Double {
-        // low-pass
         lp = alphaLp * x + (1 - alphaLp) * lp
-        // high-pass (remove drift)
         val hpIn = x - lp
         hp = alphaHp * hpIn + (1 - alphaHp) * hp
         return hp
@@ -75,7 +72,6 @@ class SignalProcessor {
         val prev = samples.elementAt(samples.size - 2).filtered
         val prevPrev = samples.elementAt(samples.size - 3).filtered
 
-        // Simple peak: value greater than neighbors and above adaptive threshold
         val amplitude = value - rollingMean()
         val threshold = rollingStd() * 0.8
         if (amplitude > threshold && prev > prevPrev && prev > value) {
@@ -97,12 +93,9 @@ class SignalProcessor {
         if (now - (samples.firstOrNull()?.timestamp ?: now) < warmupMs) return null
         if (peaks.size < 2) return null
 
-        // Use average RR interval for better stability
         val intervals = peaks.zipWithNext { a, b -> (b - a).coerceAtLeast(1L) }
         val avgIntervalMs = intervals.average()
         val bpm = 60_000.0 / avgIntervalMs
-
-        // Clamp to physiological range; drop outliers
         if (bpm < 35 || bpm > 190) return null
 
         val conf = confidence()
@@ -110,8 +103,7 @@ class SignalProcessor {
     }
 
     private fun confidence(): Float {
-        // Confidence from peak count density and signal-to-noise ratio
-        val peakDensity = min(1.0, peaks.size / 8.0) // 8 peaks ~10s at 48 BPM+
+        val peakDensity = min(1.0, peaks.size / 8.0)
         val snr = (rollingAmplitude() / (rollingStd().takeIf { it > 1e-3 } ?: 1e-3)).coerceIn(0.0, 3.0) / 3.0
         return ((peakDensity + snr) / 2.0).toFloat()
     }
@@ -181,6 +173,6 @@ class SignalProcessor {
         if (count == 0) return null
         return sum / count
     }
-    private fun ByteBuffer.getSafe(index: Int): Int =
+    private fun java.nio.ByteBuffer.getSafe(index: Int): Int =
         if (index in 0 until limit()) (get(index).toInt() and 0xFF) else 0
 }
