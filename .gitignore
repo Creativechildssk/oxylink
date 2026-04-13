@@ -1,18 +1,37 @@
 # Android / Gradle
 /.gradle/
-/local.properties
-/.idea/
-.DS_Store
 /build/
 **/build/
+gradle-*/
+*.zip
+
+# Local configuration file (sdk path, etc)
+/local.properties
+
+# Android Studio / IntelliJ
+/.idea/
 *.iml
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Logs / OS files
+*.log
+*.hprof
+.DS_Store
+
+# Android generated folders
 /captures/
 .externalNativeBuild/
 .cxx/
-*.keystore
-*.jks
+outputs/
+output-metadata.json
+
+# Artifacts and signing
 *.apk
 *.aab
-outputs/
-gradle-*/
-*.zip
+*.jks
+*.keystore
+
+# Service configs
+google-services.json
