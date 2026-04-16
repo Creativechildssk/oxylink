@@ -43,7 +43,7 @@ class SignalProcessor {
     fun consumeValues(redValue: Double, timestampMs: Long): Pair<Float, Float>? {
         val filtered = bandpass(redValue)
         pushSample(Sample(timestampMs, filtered, redValue))
-        detectPeak(timestampMs, filtered)
+        detectPeak()
         trimOld(timestampMs)
         return computeBpm(timestampMs)
     }
@@ -67,16 +67,20 @@ class SignalProcessor {
         while (samples.size > 1200) samples.removeFirst()
     }
 
-    private fun detectPeak(ts: Long, value: Double) {
+    private fun detectPeak() {
         if (samples.size < 3) return
-        val prev = samples.elementAt(samples.size - 2).filtered
-        val prevPrev = samples.elementAt(samples.size - 3).filtered
+        val a = samples.elementAt(samples.size - 3)
+        val b = samples.elementAt(samples.size - 2)
+        val c = samples.elementAt(samples.size - 1)
 
-        val amplitude = value - rollingMean()
-        val threshold = rollingStd() * 0.8
-        if (amplitude > threshold && prev > prevPrev && prev > value) {
+        val mean = rollingMean()
+        val std = rollingStd().coerceAtLeast(1e-3)
+        val prominence = b.filtered - mean
+        val threshold = max(std * 0.9, 0.35)
+
+        if (prominence > threshold && b.filtered > a.filtered && b.filtered > c.filtered) {
             val lastPeak = peaks.lastOrNull() ?: 0L
-            if (ts - lastPeak > minPeakDistanceMs) peaks += ts
+            if (b.timestamp - lastPeak > minPeakDistanceMs) peaks += b.timestamp
         }
     }
 
@@ -94,18 +98,34 @@ class SignalProcessor {
         if (peaks.size < 2) return null
 
         val intervals = peaks.zipWithNext { a, b -> (b - a).coerceAtLeast(1L) }
-        val avgIntervalMs = intervals.average()
-        val bpm = 60_000.0 / avgIntervalMs
+        val validIntervals = intervals.filter { it in 350L..1800L }
+        if (validIntervals.size < 2) return null
+
+        val sorted = validIntervals.sorted()
+        val mid = sorted.size / 2
+        val medianIntervalMs = if (sorted.size % 2 == 0) {
+            (sorted[mid - 1] + sorted[mid]) / 2.0
+        } else {
+            sorted[mid].toDouble()
+        }
+        val bpm = 60_000.0 / medianIntervalMs
         if (bpm < 35 || bpm > 190) return null
 
-        val conf = confidence()
+        val conf = confidence(medianIntervalMs, validIntervals)
         return bpm.toFloat() to conf
     }
 
-    private fun confidence(): Float {
+    private fun confidence(medianIntervalMs: Double, intervals: List<Long>): Float {
         val peakDensity = min(1.0, peaks.size / 8.0)
         val snr = (rollingAmplitude() / (rollingStd().takeIf { it > 1e-3 } ?: 1e-3)).coerceIn(0.0, 3.0) / 3.0
-        return ((peakDensity + snr) / 2.0).toFloat()
+        val intervalStd = if (intervals.size < 2) {
+            0.0
+        } else {
+            val variance = intervals.sumOf { (it - medianIntervalMs).pow(2) } / (intervals.size - 1)
+            sqrt(variance)
+        }
+        val rhythm = (1.0 - (intervalStd / (medianIntervalMs * 0.25)).coerceIn(0.0, 1.0))
+        return (0.35 * peakDensity + 0.35 * snr + 0.30 * rhythm).toFloat().coerceIn(0f, 1f)
     }
 
     private fun rollingMean(): Double {
