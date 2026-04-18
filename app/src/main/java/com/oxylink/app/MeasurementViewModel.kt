@@ -39,7 +39,8 @@ data class UiState(
     val isMeasuring: Boolean = false,
     val permissionGranted: Boolean = false,
     val remainingMillis: Long = 0L,
-    val guidanceMessage: String? = null
+    val guidanceMessage: String? = null,
+    val torchEnabled: Boolean = false
 )
 
 data class PeriodSummaryUi(
@@ -110,7 +111,8 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     }
     private val dao by lazy { db.bpmDao() }
     private var timerJob: Job? = null
-    private val measurementDurationMs = 15_000L
+    private val measurementDurationMs = 8_000L
+    private val maxTorchOnMs = 6_000L
     private val minimumReportConfidence = 0.45f
     private val motionFrameThreshold = 140
     private val noFingerFrameThreshold = 180
@@ -174,6 +176,12 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         }
 
         val ts = System.currentTimeMillis()
+        if (ts - measurementStartedMs >= maxTorchOnMs) {
+            image.close()
+            stopForFlashSafety()
+            return@Analyzer
+        }
+
         val rgb = FrameAverages.rgbMean(image)
         val inCalibration = ts - measurementStartedMs <= calibrationMs
 
@@ -278,12 +286,13 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         _uiState.update {
             it.copy(
                 isMeasuring = true,
+                torchEnabled = true,
                 remainingMillis = measurementDurationMs,
                 bpm = null,
                 confidence = 0f,
                 spo2 = null,
                 spo2Confidence = 0f,
-                guidanceMessage = "Keep finger still and fully cover the camera lens."
+                guidanceMessage = "Keep finger still. Flash auto-stops after a few seconds for safety."
             )
         }
         processor.reset()
@@ -302,7 +311,14 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     fun stop() {
         timerJob?.cancel()
         timerJob = null
-        _uiState.update { it.copy(isMeasuring = false, remainingMillis = 0L, guidanceMessage = null) }
+        _uiState.update {
+            it.copy(
+                isMeasuring = false,
+                torchEnabled = false,
+                remainingMillis = 0L,
+                guidanceMessage = null
+            )
+        }
         processor.reset()
         spo2Estimator.reset()
         motionFrameStreak = 0
@@ -339,6 +355,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 confidence = 0f,
                 spo2 = null,
                 spo2Confidence = 0f,
+                torchEnabled = true,
                 remainingMillis = measurementDurationMs,
                 guidanceMessage = message
             )
@@ -368,6 +385,28 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
             }
         }
         return null
+    }
+
+    private fun stopForFlashSafety() {
+        timerJob?.cancel()
+        timerJob = null
+        _uiState.update {
+            it.copy(
+                isMeasuring = false,
+                torchEnabled = false,
+                remainingMillis = 0L,
+                guidanceMessage = "Flash turned off to prevent overheating. Let the phone cool before the next reading."
+            )
+        }
+        processor.reset()
+        spo2Estimator.reset()
+        motionFrameStreak = 0
+        noFingerFrameStreak = 0
+        lastRedValue = null
+        achievedStabilityOnce = false
+        stabilityStartMs = 0L
+        resetCalibration()
+        measurementStartedMs = 0L
     }
 
     private fun updateCalibration(r: Double, g: Double, b: Double) {

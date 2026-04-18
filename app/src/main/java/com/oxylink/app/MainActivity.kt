@@ -19,7 +19,24 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.EaseOutQuart
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +51,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -43,17 +61,18 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,9 +80,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -122,6 +144,25 @@ private enum class ReportMode {
     MONTHLY
 }
 
+private val bgTop = Color(0xFF040812)
+private val bgBottom = Color(0xFF0C1733)
+private val panelBase = Color(0xFF0D162A)
+private val panelLine = Color(0xFF2BE3FF)
+private val panelSoftLine = Color(0x4449D0FF)
+private val textMuted = Color(0xFF9EB3D2)
+
+private data class AppTabItem(
+    val tab: AppTab,
+    val title: String,
+    val icon: ImageVector
+)
+
+private val appTabs = listOf(
+    AppTabItem(AppTab.MEASURE, "Scan", Icons.Default.FavoriteBorder),
+    AppTabItem(AppTab.DASHBOARD, "Pulse Grid", Icons.Default.FavoriteBorder),
+    AppTabItem(AppTab.REPORTS, "Intel", Icons.Default.FavoriteBorder)
+)
+
 @Composable
 private fun PreciousApp(vm: MeasurementViewModel) {
     val state = vm.uiState.collectAsStateWithLifecycle().value
@@ -129,42 +170,126 @@ private fun PreciousApp(vm: MeasurementViewModel) {
     val reports = vm.reports.collectAsStateWithLifecycle(initialValue = ReportsUiState()).value
     var tab by rememberSaveable { mutableIntStateOf(AppTab.MEASURE.ordinal) }
 
-    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0B1020)) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            Box(modifier = Modifier.weight(1f)) {
-                when (AppTab.entries[tab]) {
-                    AppTab.MEASURE -> MeasurementScreen(
-                        state = state,
-                        history = history,
-                        analyzer = vm.cameraAnalyzer,
-                        onToggleMeasurement = {
-                            if (state.isMeasuring) vm.stop() else vm.start()
-                        }
+    Surface(modifier = Modifier.fillMaxSize(), color = bgTop) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(bgTop, bgBottom)
                     )
-
-                    AppTab.DASHBOARD -> DashboardScreen(reports)
-                    AppTab.REPORTS -> ReportsScreen(reports)
-                }
+                )
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    color = Color(0x223BC7FF),
+                    radius = size.minDimension * 0.46f,
+                    center = Offset(size.width * 0.12f, size.height * 0.06f)
+                )
+                drawCircle(
+                    color = Color(0x2226FFC3),
+                    radius = size.minDimension * 0.52f,
+                    center = Offset(size.width * 0.92f, size.height * 0.22f)
+                )
             }
 
-            NavigationBar(containerColor = Color(0xFF0F1529)) {
-                NavigationBarItem(
-                    selected = tab == AppTab.MEASURE.ordinal,
-                    onClick = { tab = AppTab.MEASURE.ordinal },
-                    icon = { Icon(Icons.Default.FavoriteBorder, contentDescription = "Measure") },
-                    label = { Text("Measure") }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = "OXylink Neural Monitor",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color(0xFFCBF4FF),
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 10.dp)
                 )
-                NavigationBarItem(
-                    selected = tab == AppTab.DASHBOARD.ordinal,
-                    onClick = { tab = AppTab.DASHBOARD.ordinal },
-                    icon = { Icon(Icons.Default.FavoriteBorder, contentDescription = "Dashboard") },
-                    label = { Text("Dashboard") }
+
+                FuturisticTabBar(
+                    selectedTab = AppTab.entries[tab],
+                    onSelect = { tab = it.ordinal }
                 )
-                NavigationBarItem(
-                    selected = tab == AppTab.REPORTS.ordinal,
-                    onClick = { tab = AppTab.REPORTS.ordinal },
-                    icon = { Icon(Icons.Default.FavoriteBorder, contentDescription = "Reports") },
-                    label = { Text("Reports") }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(top = 12.dp)
+                ) {
+                    val currentTab = AppTab.entries[tab]
+                    AnimatedContent(
+                        targetState = currentTab,
+                        transitionSpec = {
+                            val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                            (slideInHorizontally(
+                                initialOffsetX = { it * direction },
+                                animationSpec = tween(320, easing = FastOutSlowInEasing)
+                            ) + fadeIn(tween(220, 80))) togetherWith
+                            (slideOutHorizontally(
+                                targetOffsetX = { -it * direction },
+                                animationSpec = tween(280, easing = EaseOutQuart)
+                            ) + fadeOut(tween(180)))
+                        },
+                        label = "TabContent"
+                    ) { activeTab ->
+                        when (activeTab) {
+                            AppTab.MEASURE -> MeasurementScreen(
+                                state = state,
+                                history = history,
+                                analyzer = vm.cameraAnalyzer,
+                                onToggleMeasurement = {
+                                    if (state.isMeasuring) vm.stop() else vm.start()
+                                }
+                            )
+                            AppTab.DASHBOARD -> DashboardScreen(reports)
+                            AppTab.REPORTS -> ReportsScreen(reports)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FuturisticTabBar(
+    selectedTab: AppTab,
+    onSelect: (AppTab) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CutCornerShape(14.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.90f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            appTabs.forEach { item ->
+                val selected = item.tab == selectedTab
+                FilterChip(
+                    selected = selected,
+                    onClick = { onSelect(item.tab) },
+                    label = {
+                        Text(
+                            text = item.title,
+                            color = if (selected) Color(0xFF02111C) else textMuted,
+                            fontFamily = FontFamily.Monospace,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Medium
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = item.icon,
+                            contentDescription = item.title,
+                            tint = if (selected) Color(0xFF02111C) else textMuted
+                        )
+                    }
                 )
             }
         }
@@ -199,13 +324,14 @@ private fun MeasurementScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Live Measurement",
+            text = "Live Bio Scan",
             style = MaterialTheme.typography.headlineSmall,
-            color = Color.White,
+            color = Color(0xFFCBF4FF),
+            fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold
         )
 
@@ -219,11 +345,7 @@ private fun MeasurementScreen(
             MetricChip(label = "Time", value = secs)
         }
 
-        SignalQualityCard(
-            label = quality.first,
-            guidance = quality.second,
-            accent = quality.third
-        )
+        SignalQualityCard(label = quality.first, guidance = quality.second, accent = quality.third)
 
         state.guidanceMessage?.let { msg ->
             Text(
@@ -235,46 +357,25 @@ private fun MeasurementScreen(
 
         if (!state.permissionGranted) {
             Text(
-                text = "Camera permission required. Grant access to measure using camera + flash.",
+                text = "Camera permission required. Grant access to measure using camera.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color(0xFFFF8A80)
             )
         }
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .size(220.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF121A2B))
-                .drawBehind {
-                    drawCircle(
-                        color = Color(0xFF4FD1FF),
-                        style = Stroke(width = 4f)
-                    )
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            CameraPreview(
-                analyzer = analyzer,
-                enabled = state.isMeasuring,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape)
-            )
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = if (state.isMeasuring) "Measuring..." else "Ready",
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Text(
-                    text = "${state.bpm?.toInt() ?: "--"} BPM",
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineSmall
-                )
-            }
-        }
+        Text(
+            text = "Safety: the flash automatically stops after a short interval to avoid overheating.",
+            color = textMuted,
+            style = MaterialTheme.typography.bodySmall
+        )
+
+        ScanOrb(
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+            isMeasuring = state.isMeasuring,
+            torchEnabled = state.torchEnabled,
+            bpmText = "${state.bpm?.toInt() ?: "--"} BPM",
+            analyzer = analyzer
+        )
 
         Button(
             onClick = onToggleMeasurement,
@@ -286,7 +387,8 @@ private fun MeasurementScreen(
 
         Text(
             text = "Latest readings",
-            color = Color.White,
+            color = Color(0xFFCBF4FF),
+            fontFamily = FontFamily.Monospace,
             style = MaterialTheme.typography.titleMedium
         )
         LazyColumn(
@@ -309,13 +411,14 @@ private fun DashboardScreen(reports: ReportsUiState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Health Dashboard",
+            text = "Pulse Grid",
             style = MaterialTheme.typography.headlineSmall,
-            color = Color.White,
+            color = Color(0xFFCBF4FF),
+            fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold
         )
 
@@ -326,7 +429,7 @@ private fun DashboardScreen(reports: ReportsUiState) {
         Text(
             text = "Weekly trend (avg BPM)",
             style = MaterialTheme.typography.titleMedium,
-            color = Color.White
+            color = Color(0xFFE1F4FF)
         )
         TrendChart(reports.weeklyTrend)
     }
@@ -342,13 +445,14 @@ private fun ReportsScreen(reports: ReportsUiState) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(horizontal = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(
-            text = "Reports",
+            text = "Analytics Intel",
             style = MaterialTheme.typography.headlineSmall,
-            color = Color.White,
+            color = Color(0xFFCBF4FF),
+            fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold
         )
 
@@ -383,7 +487,7 @@ private fun ReportsScreen(reports: ReportsUiState) {
         if (points.isEmpty()) {
             Text(
                 text = "Not enough readings yet for this period.",
-                color = Color(0xFFB0B8C6),
+                color = textMuted,
                 style = MaterialTheme.typography.bodySmall
             )
         } else {
@@ -410,8 +514,9 @@ private fun SummaryCard(
     minReadings: Int
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2C)),
-        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.86f)),
+        shape = CutCornerShape(16.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -427,7 +532,7 @@ private fun SummaryCard(
             } else {
                 Text(
                     text = "Need ${minReadings - summary.readings} more readings",
-                    color = Color(0xFFB0B8C6),
+                    color = textMuted,
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -438,8 +543,9 @@ private fun SummaryCard(
 @Composable
 private fun SignalQualityCard(label: String, guidance: String, accent: Color) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2C)),
-        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.86f)),
+        shape = CutCornerShape(12.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
@@ -453,7 +559,7 @@ private fun SignalQualityCard(label: String, guidance: String, accent: Color) {
             )
             Text(
                 text = guidance,
-                color = Color(0xFFCAD4E8),
+                color = textMuted,
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -474,15 +580,16 @@ private fun qualityForConfidence(confidence: Float, isMeasuring: Boolean): Tripl
 @Composable
 private fun TrendChart(points: List<TrendPointUi>) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF111A2C)),
-        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.86f)),
+        shape = CutCornerShape(16.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
         modifier = Modifier
             .fillMaxWidth()
             .height(170.dp)
     ) {
         if (points.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(text = "No trend data", color = Color(0xFF8A96AC))
+                Text(text = "No trend data", color = textMuted)
             }
         } else {
             val maxAvg = (points.maxOfOrNull { it.avgBpm } ?: 120).coerceAtLeast(1)
@@ -500,7 +607,7 @@ private fun TrendChart(points: List<TrendPointUi>) {
                     val normalized = point.avgBpm / maxAvg.toFloat()
                     val barHeight = normalized * (size.height - 30f)
                     drawRoundRect(
-                        color = Color(0xFF5AB3FF),
+                        color = Color(0xFF5FE2FF),
                         topLeft = Offset(x, size.height - barHeight),
                         size = Size(barWidth, barHeight),
                         cornerRadius = CornerRadius(10f, 10f)
@@ -516,22 +623,194 @@ private fun ReadingRow(label: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF121A2B), RoundedCornerShape(12.dp))
+            .background(Color(0xE0142038), CutCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text = label, color = Color(0xFFB0B8C6), style = MaterialTheme.typography.bodySmall)
+        Text(text = label, color = textMuted, style = MaterialTheme.typography.bodySmall)
         Spacer(modifier = Modifier.size(8.dp))
-        Text(text = value, color = Color.White, style = MaterialTheme.typography.bodySmall)
+        Text(text = value, color = Color(0xFFE6F6FF), style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
 private fun MetricChip(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = value, style = MaterialTheme.typography.titleLarge, color = Color.White)
-        Text(text = label, style = MaterialTheme.typography.bodySmall, color = Color(0xFFB0B8C6))
+    Card(
+        shape = CutCornerShape(12.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.88f))
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = Color(0xFFCCF5FF),
+                fontFamily = FontFamily.Monospace
+            )
+            Text(text = label, style = MaterialTheme.typography.bodySmall, color = textMuted)
+        }
+    }
+}
+
+@Composable
+private fun ScanOrb(
+    modifier: Modifier = Modifier,
+    isMeasuring: Boolean,
+    torchEnabled: Boolean,
+    bpmText: String,
+    analyzer: ImageAnalysis.Analyzer
+) {
+    val infinite = rememberInfiniteTransition(label = "orb")
+
+    // pulsing outer ring scale
+    val pulseScale by infinite.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.18f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )
+
+    // pulsing outer ring alpha
+    val pulseAlpha by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
+
+    // second, slower ring
+    val pulseScale2 by infinite.animateFloat(
+        initialValue = 1.05f,
+        targetValue = 1.28f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulse2"
+    )
+    val pulseAlpha2 by infinite.animateFloat(
+        initialValue = 0.30f,
+        targetValue = 0.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha2"
+    )
+
+    // rotating sweep angle
+    val sweepAngle by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "sweep"
+    )
+
+    val showMotion = isMeasuring
+
+    Box(
+        modifier = modifier
+            .size(220.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        // animated outer glow rings (only while measuring)
+        if (showMotion) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val radius = size.minDimension / 2f
+                drawCircle(
+                    color = panelLine.copy(alpha = pulseAlpha),
+                    radius = radius * pulseScale,
+                    style = Stroke(width = 3.5f)
+                )
+                drawCircle(
+                    color = Color(0xFF26FFC3).copy(alpha = pulseAlpha2),
+                    radius = radius * pulseScale2,
+                    style = Stroke(width = 2f)
+                )
+            }
+        }
+
+        // main orb with camera inside
+        Box(
+            modifier = Modifier
+                .size(220.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF0B1224)),
+            contentAlignment = Alignment.Center
+        ) {
+            CameraPreview(
+                analyzer = analyzer,
+                enabled = torchEnabled,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(CircleShape)
+            )
+
+            // static border
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f
+                drawCircle(color = panelLine, radius = r, style = Stroke(width = 4f))
+            }
+
+            // rotating sweep when measuring
+            if (showMotion) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val r = size.minDimension / 2f
+                    rotate(sweepAngle) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                0f to Color.Transparent,
+                                0.25f to Color(0x4426FFC3),
+                                0.5f to Color(0xFF2BE3FF),
+                                1f to Color.Transparent
+                            ),
+                            startAngle = -90f,
+                            sweepAngle = 160f,
+                            useCenter = false,
+                            style = Stroke(width = 3f)
+                        )
+                        // leading dot
+                        drawCircle(
+                            color = Color(0xFF99FBFF),
+                            radius = 5f,
+                            center = Offset(center.x, center.y - r + 2f)
+                        )
+                    }
+                }
+            }
+
+            // BPM overlay
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.background(Color(0x99040C1A), RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = if (isMeasuring) "Scanning..." else "Ready",
+                    color = Color(0xFFD7EEFF),
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace
+                )
+                Text(
+                    text = bpmText,
+                    color = Color(0xFFCBF4FF),
+                    fontFamily = FontFamily.Monospace,
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            }
+        }
     }
 }
 
