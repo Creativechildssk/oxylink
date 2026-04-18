@@ -38,6 +38,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -150,6 +152,9 @@ private val panelBase = Color(0xFF0D162A)
 private val panelLine = Color(0xFF2BE3FF)
 private val panelSoftLine = Color(0x4449D0FF)
 private val textMuted = Color(0xFF9EB3D2)
+private val accentMint = Color(0xFF34E5B2)
+private val accentBlue = Color(0xFF39B8FF)
+private val accentRose = Color(0xFFFF4E8A)
 
 private data class AppTabItem(
     val tab: AppTab,
@@ -199,7 +204,7 @@ private fun PreciousApp(vm: MeasurementViewModel) {
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Text(
-                    text = "OXylink Neural Monitor",
+                    text = "OXylink // Vitals Studio",
                     style = MaterialTheme.typography.headlineSmall,
                     color = Color(0xFFCBF4FF),
                     fontFamily = FontFamily.Monospace,
@@ -271,13 +276,19 @@ private fun FuturisticTabBar(
         ) {
             appTabs.forEach { item ->
                 val selected = item.tab == selectedTab
+                val tint = if (selected) Color(0xFF02111C) else textMuted
+                val chipContainer = if (selected) Color(0xFFD9F4FF) else Color(0x1AFFFFFF)
                 FilterChip(
                     selected = selected,
                     onClick = { onSelect(item.tab) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = chipContainer,
+                        containerColor = chipContainer
+                    ),
                     label = {
                         Text(
                             text = item.title,
-                            color = if (selected) Color(0xFF02111C) else textMuted,
+                            color = tint,
                             fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.Medium
@@ -287,7 +298,7 @@ private fun FuturisticTabBar(
                         Icon(
                             imageVector = item.icon,
                             contentDescription = item.title,
-                            tint = if (selected) Color(0xFF02111C) else textMuted
+                            tint = tint
                         )
                     }
                 )
@@ -335,6 +346,12 @@ private fun MeasurementScreen(
             fontWeight = FontWeight.SemiBold
         )
 
+        SessionStateBanner(
+            isMeasuring = state.isMeasuring,
+            confidence = state.confidence,
+            remainingMillis = state.remainingMillis
+        )
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -377,13 +394,11 @@ private fun MeasurementScreen(
             analyzer = analyzer
         )
 
-        Button(
-            onClick = onToggleMeasurement,
+        NeonActionButton(
+            text = if (state.isMeasuring) "Stop Measurement" else "Start Measurement",
             enabled = state.permissionGranted,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(text = if (state.isMeasuring) "Stop" else "Start measurement")
-        }
+            onClick = onToggleMeasurement
+        )
 
         Text(
             text = "Latest readings",
@@ -422,8 +437,10 @@ private fun DashboardScreen(reports: ReportsUiState) {
             fontWeight = FontWeight.SemiBold
         )
 
-        SummaryCard("Today", reports.today, Color(0xFF57D6A5), 3)
-        SummaryCard("This Week", reports.week, Color(0xFF5AB3FF), 8)
+        VitalsHeroCard(summary = reports.today)
+
+        SummaryCard("Today", reports.today, accentMint, 3)
+        SummaryCard("This Week", reports.week, accentBlue, 8)
         SummaryCard("This Month", reports.month, Color(0xFFFFB86B), 20)
 
         Text(
@@ -455,6 +472,9 @@ private fun ReportsScreen(reports: ReportsUiState) {
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold
         )
+
+        AiDoctorCard()
+        LockedAdviceCard()
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             FilterChip(
@@ -502,6 +522,186 @@ private fun ReportsScreen(reports: ReportsUiState) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SessionStateBanner(
+    isMeasuring: Boolean,
+    confidence: Float,
+    remainingMillis: Long
+) {
+    val phase = when {
+        !isMeasuring -> "Standby"
+        confidence >= 0.7f -> "Locked Signal"
+        confidence >= 0.4f -> "Acquiring"
+        else -> "Calibrating"
+    }
+    val phaseColor = when {
+        !isMeasuring -> textMuted
+        confidence >= 0.7f -> accentMint
+        confidence >= 0.4f -> Color(0xFFFFCF66)
+        else -> accentBlue
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CutCornerShape(12.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.82f))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = phase,
+                color = phaseColor,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FontFamily.Monospace
+            )
+            Text(
+                text = if (isMeasuring) "${(remainingMillis / 1000f).coerceAtLeast(0f).toInt()}s left" else "Ready",
+                color = textMuted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun NeonActionButton(
+    text: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val buttonBrush = if (enabled) {
+        Brush.horizontalGradient(listOf(Color(0xFF6F7CFF), Color(0xFF5A4ED9), Color(0xFF7A45C8)))
+    } else {
+        Brush.horizontalGradient(listOf(Color(0xFF2A3451), Color(0xFF2A3451)))
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(buttonBrush)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (enabled) Color(0xFFF2F7FF) else Color(0xFF7D8AA8),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun VitalsHeroCard(summary: PeriodSummaryUi) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CutCornerShape(20.dp),
+        border = BorderStroke(1.dp, Color(0x4468C8FF)),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF16264A), Color(0xFF151B3D), Color(0xFF0F1C38))
+                    )
+                )
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Session Snapshot",
+                    color = Color(0xFFE8F4FF),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    ReadingRow("Average", "${summary.avgBpm ?: "--"} BPM")
+                    ReadingRow("Range", "${summary.minBpm ?: "--"}-${summary.maxBpm ?: "--"}")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiDoctorCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CutCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0x4F6F7CFF)),
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color(0xFF0B1B4A), Color(0xFF242985), Color(0xFF552AA4))
+                    )
+                )
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Need interpretation? Ask AI doctor now",
+                    color = Color(0xFFE9F2FF),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                NeonActionButton(text = "Ask AI Doctor", enabled = true, onClick = {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockedAdviceCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = CutCornerShape(16.dp),
+        border = BorderStroke(1.dp, panelSoftLine),
+        colors = CardDefaults.cardColors(containerColor = panelBase.copy(alpha = 0.9f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Exclusive Advice",
+                color = Color(0xFFE4F2FF),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Unlock deeper insights once enough high-quality readings are collected.",
+                color = textMuted,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "LOCKED",
+                color = accentRose,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
