@@ -112,7 +112,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     private val dao by lazy { db.bpmDao() }
     private var timerJob: Job? = null
     private val measurementDurationMs = 8_000L
-    private val maxTorchOnMs = 6_000L
+    private val maxTorchSessionMs = 20_000L
     private val minimumReportConfidence = 0.45f
     private val motionFrameThreshold = 140
     private val noFingerFrameThreshold = 180
@@ -127,6 +127,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
     private var noFingerFrameStreak = 0
     private var lastRedValue: Double? = null
     private var lastForcedRestartMs = 0L
+    private var measurementSessionStartedMs = 0L
     private var measurementStartedMs = 0L
     private var achievedStabilityOnce = false
     private var stabilityStartMs = 0L   // when we first hit stabilityThresholdConfidence in this streak
@@ -176,7 +177,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         }
 
         val ts = System.currentTimeMillis()
-        if (ts - measurementStartedMs >= maxTorchOnMs) {
+        if (measurementSessionStartedMs > 0L && ts - measurementSessionStartedMs >= maxTorchSessionMs) {
             image.close()
             stopForFlashSafety()
             return@Analyzer
@@ -282,6 +283,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         achievedStabilityOnce = false
         stabilityStartMs = 0L
         resetCalibration()
+        measurementSessionStartedMs = System.currentTimeMillis()
         measurementStartedMs = System.currentTimeMillis()
         _uiState.update {
             it.copy(
@@ -292,7 +294,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
                 confidence = 0f,
                 spo2 = null,
                 spo2Confidence = 0f,
-                guidanceMessage = "Keep finger still. Flash auto-stops after a few seconds for safety."
+                guidanceMessage = "Keep finger still. Flash auto-stops after about 20 seconds for safety."
             )
         }
         processor.reset()
@@ -327,6 +329,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         achievedStabilityOnce = false
         stabilityStartMs = 0L
         resetCalibration()
+        measurementSessionStartedMs = 0L
         measurementStartedMs = 0L
     }
 
@@ -406,6 +409,7 @@ class MeasurementViewModel(application: Application) : AndroidViewModel(applicat
         achievedStabilityOnce = false
         stabilityStartMs = 0L
         resetCalibration()
+        measurementSessionStartedMs = 0L
         measurementStartedMs = 0L
     }
 

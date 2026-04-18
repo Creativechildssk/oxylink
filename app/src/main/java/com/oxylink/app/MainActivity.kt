@@ -364,7 +364,7 @@ private fun MeasurementScreen(
         }
 
         Text(
-            text = "Safety: the flash automatically stops after a short interval to avoid overheating.",
+            text = "Safety: the flash auto-stops after about 20 seconds to avoid overheating.",
             color = textMuted,
             style = MaterialTheme.typography.bodySmall
         )
